@@ -1,26 +1,65 @@
+# Secrets & local data
+backend/.env
+.env
+data/sqlite/
+data/chromadb/
+data/uploads/
+data/logs/
+data/run/
+data/demo-credentials.txt
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+# OS / editors
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.claude/settings.local.json
 
-# Dependencies
+# Frontend
 node_modules/
-.venv/
-
-# Build files
 dist/
 build/
-
-# Testing
 coverage/
 test-results/
 playwright-report/
-playwright/.cache/
+.vite/
 
-# Environment variables
+# Python backend
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Environment and secrets
 .env
 .env.*
 !.env.example
 
-# Cache and logs
-.vite/
-.cache/
+# Local databases and storage
+*.db
+*.sqlite
+*.sqlite3
+/data/
+/backend/data/
+uploads/
+chromadb/
+logs/
 *.log
-*.tsbuildinfo
+
+# macOS
 .DS_Store
