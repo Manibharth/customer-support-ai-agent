@@ -16,7 +16,20 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- React replaces everything inside #root once the app loads. If it never loads (for example the page was
+         opened with VS Code Live Server or as a file instead of through Vite), this help text fades in. -->
+    <div id="root">
+      <div style="opacity:0;animation:boot-help .3s ease-out 2.5s forwards;max-width:34rem;margin:15vh auto;padding:0 1.5rem;font:15px/1.6 ui-sans-serif,system-ui,-apple-system,sans-serif;color:#111">
+        <h1 style="font-size:1.4rem;margin:0 0 .5rem">Lumora Support didn't load</h1>
+        <p style="margin:0 0 .75rem;color:#444">This page must be opened through the app's development server, not directly as files
+          (VS Code “Live Server”, port 5500, or a <code>file://</code> path can't compile the React/TypeScript code).</p>
+        <ol style="margin:0 0 1rem;padding-left:1.2rem;color:#444">
+          <li>In a terminal inside the project folder run <code style="background:#f2f2f2;padding:1px 5px;border-radius:4px">make start</code></li>
+          <li>Open <a href="http://localhost:5173" style="color:#111;font-weight:600">http://localhost:5173</a></li>
+        </ol>
+      </div>
+    </div>
+    <style>@keyframes boot-help { to { opacity: 1 } }</style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
