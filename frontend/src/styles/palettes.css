@@ -102,15 +102,15 @@
 
 /* 03 · Monochrome Noir (Minimal) */
 
-:root[data-brand="monochrome-noir"] {
-  --brand-slate-50: #FAFAFA;
-  --brand-slate-100: #EFEFEF;
+:root, :root[data-brand="monochrome-noir"] {
+  --brand-slate-50: #FFFFFF;
+  --brand-slate-100: #F2F2F2;
   --brand-slate-200: #E5E5E5;
   --brand-slate-900: #111111;
   --brand-slate-950: #060606;
   --brand-slate-500: #636363;
-  --brand-slate-400: #6C6C6C;
-  --brand-slate-300: #ADADAD;
+  --brand-slate-400: #757575;
+  --brand-slate-300: #B1B1B1;
   --brand-slate-600: #404040;
   --brand-slate-700: #272727;
   --brand-slate-800: #1A1A1A;
@@ -125,7 +125,7 @@
   --brand-navy-200: #C0C0C0;
   --brand-navy-100: #D9D9D9;
   --brand-navy-50: #E8E8E8;
-  --brand-indigo-50: #F4F4F4;
+  --brand-indigo-50: #F6F6F6;
   --brand-indigo-100: #E6E6E6;
   --brand-indigo-200: #CDCDCD;
   --brand-indigo-600: #111111;
@@ -139,7 +139,7 @@
   --brand-on-accent: #FFFFFF;
 }
 
-:root[data-brand="monochrome-noir"].dark {
+:root.dark, :root[data-brand="monochrome-noir"].dark {
   --brand-slate-400: #8E8E8E;
   --brand-slate-500: #919191;
   --brand-slate-600: #A8A8A8;
@@ -352,7 +352,7 @@
 
 /* 08 · Dark Tech & Violet (Futuristic) */
 
-:root, :root[data-brand="dark-tech-violet"] {
+:root[data-brand="dark-tech-violet"] {
   --brand-slate-50: #F5F5F9;
   --brand-slate-100: #EDEDF5;
   --brand-slate-200: #E6E6F0;
@@ -389,7 +389,7 @@
   --brand-on-accent: #FFFFFF;
 }
 
-:root.dark, :root[data-brand="dark-tech-violet"].dark {
+:root[data-brand="dark-tech-violet"].dark {
   --brand-slate-400: #9393A2;
   --brand-slate-500: #9495A5;
   --brand-slate-600: #A2A2B1;

@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT_CSS = ROOT / "frontend" / "src" / "styles" / "palettes.css"
 OUT_TS = ROOT / "frontend" / "src" / "styles" / "palettes.ts"
-DEFAULT = "dark-tech-violet"
+DEFAULT = "monochrome-noir"
 
 # fmt: off
 PALETTES = [
@@ -40,7 +40,7 @@ PALETTES = [
          accent="#9C7650", on="#111111"),
     dict(id="monochrome-noir", name="Monochrome Noir", combo="03", feel="Minimal",
          swatches=["#FFFFFF", "#111111", "#6B6B6B", "#E5E5E5"],
-         light=dict(bg="#FAFAFA", text="#111111", support="#E5E5E5", muted="#6B6B6B"),
+         light=dict(bg="#FFFFFF", text="#111111", support="#E5E5E5", muted="#6B6B6B"),
          dark=dict(bg="#0A0A0A", surface="#161616", text="#F2F2F2"),
          accent="#111111", on="#FFFFFF", tint="#6B6B6B", dark_accent="#EDEDED", dark_on="#111111"),
     dict(id="navy-champagne", name="Navy & Champagne", combo="04", feel="Trustworthy",

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Headset, MessageSquarePlus, PanelLeft, Sparkles } from 'lucide-react'
+import { Download, Eraser, Headset, MessageSquarePlus, MoreHorizontal, PanelLeft, Pencil, Sparkles, Trash2 } from 'lucide-react'
 import { ChatMessageItem } from '../../components/chat/ChatMessage'
 import { Composer } from '../../components/chat/Composer'
 import { SearchInput } from '../../components/ui/data'
-import { ConfirmDialog, ErrorState } from '../../components/ui/overlay'
-import { Badge, Button, Field, Skeleton, StatusBadge, Textarea } from '../../components/ui/primitives'
+import { ConfirmDialog, ErrorState, Modal } from '../../components/ui/overlay'
+import { Menu } from '../../components/ui/menu'
+import { Badge, Button, Field, Input, Skeleton, StatusBadge, Textarea } from '../../components/ui/primitives'
 import { useDebounce } from '../../hooks/useDebounce'
-import { api, errorMessage } from '../../services/api'
+import { api, downloadFile, errorMessage } from '../../services/api'
 import { streamPost } from '../../services/sse'
 import { toast } from '../../stores/ui'
 import { useAuthStore } from '../../stores/auth'
@@ -112,11 +113,13 @@ export default function Chat() {
     setStreaming(true)
     setStage(null)
     let convId = body.conversation_id
+    streamConvId.current = convId ?? null
     try {
       await streamPost('/chat/stream', body, (e) => {
         const d = e.data as Record<string, unknown>
         if (e.event === 'meta') {
           convId = d.conversation_id as number
+          streamConvId.current = convId
           const realId = d.user_message_id as number
           // Swap the optimistic id for the real one so the server copy de-duplicates it.
           setLive((xs) => xs.map((m) => (m.id === -1 ? { ...m, id: realId, conversation_id: convId!, pending: false } : m)))
@@ -160,6 +163,49 @@ export default function Chat() {
     if (!routeId || streaming) return
     setRegenerating(true)
     run({ message: '', conversation_id: routeId, regenerate: true })
+  }
+
+  // --- Stop / rename / download / clear / delete ---------------------------------------------------
+  const streamConvId = useRef<number | null>(null)
+  const [stopping, setStopping] = useState(false)
+  const stop = async () => {
+    const id = streamConvId.current ?? routeId
+    if (!id) return
+    setStopping(true)
+    try {
+      await api('/chat/stop', { method: 'POST', body: { conversation_id: id } })
+    } catch (err) {
+      toast.error('Could not stop the response', errorMessage(err))
+    } finally {
+      setStopping(false)
+    }
+  }
+  const [renaming, setRenaming] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [confirmAction, setConfirmAction] = useState<'clear' | 'delete' | null>(null)
+  const rename = useMutation({
+    mutationFn: () => api(`/conversations/${routeId}`, { method: 'PATCH', body: { title: newTitle } }),
+    onSuccess: () => { toast.success('Conversation renamed'); setRenaming(false); qc.invalidateQueries({ queryKey: ['conversation', routeId] }); qc.invalidateQueries({ queryKey: ['conversations'] }) },
+    onError: (e) => toast.error('Rename failed', errorMessage(e)),
+  })
+  const destructive = useMutation({
+    mutationFn: (kind: 'clear' | 'delete') => kind === 'clear'
+      ? api(`/conversations/${routeId}/messages`, { method: 'DELETE', query: { confirm: true } })
+      : api(`/conversations/${routeId}`, { method: 'DELETE', query: { confirm: true } }),
+    onSuccess: (_d, kind) => {
+      setConfirmAction(null)
+      qc.invalidateQueries({ queryKey: ['conversations'] })
+      if (kind === 'delete') { toast.success('Conversation deleted'); navigate('/app/chat') }
+      else { toast.success('Messages cleared'); qc.invalidateQueries({ queryKey: ['conversation', routeId] }) }
+    },
+    onError: (e) => toast.error('Action failed', errorMessage(e)),
+  })
+  const download = async (format: 'md' | 'txt' | 'json') => {
+    try {
+      await downloadFile(`/conversations/${routeId}/export`, { format }, `conversation.${format}`)
+    } catch (err) {
+      toast.error('Download failed', errorMessage(err))
+    }
   }
 
   const escalate = useMutation({
@@ -231,6 +277,16 @@ export default function Chat() {
             <p className="text-[11px] text-slate-500">{c ? <>Conversation #{c.id}</> : 'AI assistant · answers from your account and our help center'}</p>
           </div>
           {c && <StatusBadge value={c.status} />}
+          {c && (
+            <Menu label="Conversation actions" trigger={<MoreHorizontal className="h-5 w-5" />} items={[
+              { label: 'Rename', icon: <Pencil className="h-4 w-4" />, onSelect: () => { setNewTitle(c.title); setRenaming(true) }, disabled: streaming },
+              { label: 'Download (.md)', icon: <Download className="h-4 w-4" />, onSelect: () => download('md') },
+              { label: 'Download (.txt)', icon: <Download className="h-4 w-4" />, onSelect: () => download('txt') },
+              { label: 'Download (.json)', icon: <Download className="h-4 w-4" />, onSelect: () => download('json') },
+              { label: 'Clear messages', icon: <Eraser className="h-4 w-4" />, onSelect: () => setConfirmAction('clear'), disabled: streaming },
+              { label: 'Delete conversation', icon: <Trash2 className="h-4 w-4" />, onSelect: () => setConfirmAction('delete'), danger: true, disabled: streaming },
+            ]} />
+          )}
           <Button variant="secondary" size="sm" icon={<Headset className="h-4 w-4" />} disabled={!routeId || c?.status === 'escalated' || escalate.isPending} loading={escalate.isPending} onClick={() => escalate.mutate()}>
             <span className="hidden sm:inline">{c?.status === 'escalated' ? 'Human requested' : 'Talk to a human'}</span>
           </Button>
@@ -272,11 +328,22 @@ export default function Chat() {
                 {SUGGESTIONS.slice(0, 4).map((s) => <button key={s} onClick={() => send(s)} className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 dark:bg-navy-800 dark:text-slate-300">{s}</button>)}
               </div>
             )}
-            <Composer onSend={send} disabled={streaming} />
+            <Composer onSend={send} disabled={streaming} onStop={streaming ? stop : undefined} stopping={stopping} />
           </div>
         </div>
       </section>
 
+      <Modal open={renaming} onClose={() => setRenaming(false)} title="Rename conversation" size="sm"
+        footer={<><Button variant="secondary" onClick={() => setRenaming(false)}>Cancel</Button><Button onClick={() => newTitle.trim() && rename.mutate()} loading={rename.isPending} disabled={!newTitle.trim()}>Save</Button></>}>
+        <form onSubmit={(e) => { e.preventDefault(); if (newTitle.trim()) rename.mutate() }}>
+          <Field label="Title">{(id) => <Input id={id} value={newTitle} maxLength={200} onChange={(e) => setNewTitle(e.target.value)} />}</Field>
+        </form>
+      </Modal>
+      <ConfirmDialog open={!!confirmAction} onClose={() => setConfirmAction(null)} danger loading={destructive.isPending}
+        onConfirm={() => confirmAction && destructive.mutate(confirmAction)}
+        confirmLabel={confirmAction === 'delete' ? 'Delete permanently' : 'Clear messages'}
+        title={confirmAction === 'delete' ? 'Delete this conversation?' : 'Clear all messages?'}
+        description={confirmAction === 'delete' ? 'The conversation and all its messages will be permanently deleted. This cannot be undone.' : 'Every message in this conversation will be permanently removed. The conversation itself stays. This cannot be undone.'} />
       <ConfirmDialog open={!!refundAction} onClose={() => setRefundAction(null)} onConfirm={confirmRefund}
         title={`Submit refund request for ${refundAction?.order_number ?? ''}?`}
         description="This creates a refund request for our team to review. No money moves until a staff member approves it (and never in this demo)."

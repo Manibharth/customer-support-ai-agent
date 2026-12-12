@@ -78,7 +78,8 @@ layouts, skeletons, empty and error states, toasts, confirmation dialogs, pagina
 ### Colour & design system
 Colours follow the *Premium Website Colour Combos* guide. All **10 combos** ship as themes, each with a
 light and a dark mode, and admins pick one under **Settings → Website colour palette**; it applies
-to every visitor. The default is **Combo 08 · Dark Tech & Violet**, which the guide recommends for AI and SaaS products.
+to every visitor. The default is **Combo 03 · Monochrome Noir** (white background, Ink `#111111` text and buttons,
+Steel Grey secondary text, Mist `#E5E5E5` lines): minimal and editorial, with no accent colour.
 
 - **60 / 30 / 10:** the background colour fills the page, the text colour carries headings and body text, and the accent is reserved for things you can click (buttons, links, the active nav item). The support colour (5%) is used for cards, borders and dividers.
 - **Softer contrast:** off-white backgrounds and deep coloured text instead of pure black on pure white, and off-white headings in dark mode.
@@ -139,6 +140,26 @@ scripts/       setup.sh · start.sh · stop.sh · seed.py · create_admin.py
 docs/          architecture.md · api.md · database.md
 data/          sqlite/ · chromadb/ · uploads/ · logs/   (git-ignored, created at runtime)
 ```
+
+## Buttons & account features
+
+Every interactive element is listed in **[docs/button-audit.md](docs/button-audit.md)**, generated from the
+code by `make audit`: the page, file and line, handler, backend endpoint and whether an end-to-end test
+clicks it. The audit added or fixed:
+
+- **Forgot / reset password:** the sign-in page links to *Forgot password?*. This app has no mail server, so the
+  one-time link (30 min) is written to `data/logs/outbox.log`, and admins can create one under **Users & Roles → Reset link**.
+  Using a link signs the account out everywhere.
+- **Chat:** **Stop** cancels the answer on the server, and the ⋯ menu offers **Rename**, **Download** (.md/.txt/.json),
+  **Clear messages** and **Delete conversation**. History rows can be renamed and downloaded too.
+- **Knowledge base:** **New article** (write Markdown in the browser) and **Edit content** (Markdown/TXT) re-index automatically.
+- **Tickets (staff):** **Escalate** / **Remove escalation** (escalating raises the priority and auto-assigns), plus **Reopen**.
+- **AI model:** **Test AI connection** runs a real generation and embedding against Ollama and reports the timings.
+- **Everywhere:** **Refresh** on list and dashboard pages, **Reset to defaults** per settings section, **notification
+  preferences** and show/hide password on the profile page. Support agents now get their own **Profile & preferences**
+  page (their account menu used to bounce back to the dashboard).
+
+Deletes are permanent after a confirmation dialog, so there is no "Restore"; tickets can be reopened instead.
 
 ## Using the API docs (Swagger)
 

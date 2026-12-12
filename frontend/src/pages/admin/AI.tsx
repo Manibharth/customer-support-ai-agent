@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Bot, CheckCircle2, Cpu, Lock, ShieldCheck, Wrench, XCircle } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Activity, Bot, CheckCircle2, Cpu, Lock, ShieldCheck, Wrench, XCircle } from 'lucide-react'
 import { SettingsForm } from '../../components/SettingsForm'
 import { PageHeader } from '../../components/ui/data'
 import { ErrorState } from '../../components/ui/overlay'
-import { Badge, Card, CardHeader, Skeleton } from '../../components/ui/primitives'
+import { Badge, Button, Card, CardHeader, Skeleton } from '../../components/ui/primitives'
 import { useReady } from '../../components/layout/AIStatusBanner'
 import { useSettings } from '../../hooks/useSettings'
 import { api, errorMessage } from '../../services/api'
 import { useAuthStore } from '../../stores/auth'
+import { toast } from '../../stores/ui'
 import type { AgentPerf } from '../../types/api'
 import { AGENT_LABELS, bytes, cn, ms } from '../../utils/format'
 
@@ -86,9 +87,33 @@ export function Models() {
   const models = useQuery({ queryKey: ['models'], queryFn: () => api<{ available: boolean; models: { name: string; size: number; parameter_size?: string; quantization?: string; family?: string; capabilities: string[] }[]; chat_model: string; embedding_model: string; error?: string }>('/models') })
   const ai = ready.data?.checks?.ai as Record<string, unknown> | undefined
   const chatModels = (models.data?.models ?? []).filter((m) => !m.capabilities?.includes('embedding') || m.capabilities.includes('completion')).map((m) => m.name)
+  const qc = useQueryClient()
+  type Probe = { ok: boolean; ms: number; error?: string }
+  const test = useMutation({
+    mutationFn: () => api<{ ok: boolean; model: string; chat: Probe & { sample?: string }; embeddings: Probe & { dimensions?: number } }>('/admin/ai/test', { method: 'POST' }),
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: ['ready'] })
+      if (d.ok) toast.success('Local AI is working', `Chat ${ms(d.chat.ms)} · embeddings ${ms(d.embeddings.ms)}`)
+      else toast.error('Local AI test failed', d.chat.error ?? d.embeddings.error)
+    },
+    onError: (e) => toast.error('Test could not run', errorMessage(e)),
+  })
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader eyebrow="AI configuration" title="AI model" description="Local inference through Ollama. No paid or cloud LLM is ever used." />
+      <PageHeader eyebrow="AI configuration" title="AI model" description="Local inference through Ollama. No paid or cloud LLM is ever used."
+        actions={<Button icon={<Activity className="h-4 w-4" />} loading={test.isPending} onClick={() => test.mutate()}>Test AI connection</Button>} />
+      {test.data && (
+        <Card className="mb-6 p-5" role="status">
+          <p className={cn('flex items-center gap-2 text-sm font-semibold', test.data.ok ? 'text-emerald-600' : 'text-rose-600')}>
+            {test.data.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+            {test.data.ok ? `Working: ${test.data.model} answered` : 'Problem found'}
+          </p>
+          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt className="text-slate-500">Chat generation</dt><dd>{test.data.chat.ok ? `OK in ${ms(test.data.chat.ms)} · reply “${test.data.chat.sample}”` : test.data.chat.error}</dd></div>
+            <div><dt className="text-slate-500">Embeddings</dt><dd>{test.data.embeddings.ok ? `OK in ${ms(test.data.embeddings.ms)} · ${test.data.embeddings.dimensions} dimensions` : test.data.embeddings.error}</dd></div>
+          </dl>
+        </Card>
+      )}
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <Card className="p-5">
           <p className="flex items-center gap-2 text-sm font-semibold"><Cpu className="h-4 w-4" /> Ollama server</p>

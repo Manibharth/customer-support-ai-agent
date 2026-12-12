@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import re
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
@@ -150,3 +152,69 @@ def stats(user: CurrentUser, db: DB) -> dict:
             "chunks": db.scalar(select(func.count(DocumentChunk.id))) or 0,
             "embedded_chunks": db.scalar(select(func.count(DocumentChunk.id)).where(DocumentChunk.embedded.is_(True))) or 0,
             "vectors": vector_store.count()}
+
+
+# --- Write and edit articles directly in the app ------------------------------------------------------
+class ArticleCreate(BaseModel):
+    title: str = Field(min_length=3, max_length=200)
+    content: str = Field(min_length=20, max_length=200_000, description="Markdown")
+    category: str = Field("general", max_length=60)
+    is_published: bool = True
+
+
+class ContentUpdate(BaseModel):
+    content: str = Field(min_length=20, max_length=200_000)
+    title: str | None = Field(None, min_length=3, max_length=200)
+
+
+def _slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60] or "article"
+
+
+@router.post("/articles", status_code=202, summary="Write a new Markdown article and index it (admin)")
+async def create_article(body: ArticleCreate, background: BackgroundTasks, user: AdminUser, db: DB) -> dict:
+    content = body.content.strip()
+    if not content.lstrip().startswith("#"):
+        content = f"# {body.title.strip()}\n\n{content}"
+    doc = ingest.store_upload(db, filename=f"{_slug(body.title)}.md", data=content.encode("utf-8"), uploaded_by=user.id,
+                              title=body.title.strip(), category=body.category or "general", is_published=body.is_published)
+    background.add_task(ingest.ingest_document, doc.id)
+    audit(db, "knowledge.article_create", actor_id=user.id, actor_role=user.role_name, resource_type="document",
+          resource_id=doc.id, details={"title": doc.title})
+    return doc_to_dict(doc)
+
+
+@router.put("/documents/{document_id}/content", status_code=202, summary="Edit a Markdown/TXT document's text and reindex (admin)")
+async def update_content(document_id: int, body: ContentUpdate, background: BackgroundTasks, user: AdminUser, db: DB) -> dict:
+    d = db.get(KnowledgeDocument, document_id)
+    if d is None:
+        raise NotFoundError("Document not found.")
+    if d.file_type not in ("md", "txt"):
+        raise AppError("Only Markdown and text documents can be edited in the browser. Re-upload other formats.",
+                       code="not_editable")
+    data = body.content.strip().encode("utf-8")
+    digest = hashlib.sha256(data).hexdigest()
+    dup = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.sha256 == digest, KnowledgeDocument.id != d.id))
+    if dup:
+        raise AppError(f"Another document ('{dup.title}') already has exactly this content.", status_code=409,
+                       code="duplicate_document")
+    (get_settings().upload_path / d.stored_name).write_bytes(data)
+    d.sha256, d.size_bytes, d.status, d.error = digest, len(data), "pending", None
+    if body.title:
+        d.title = body.title.strip()
+    db.commit()
+    background.add_task(ingest.ingest_document, d.id)
+    audit(db, "knowledge.content_update", actor_id=user.id, actor_role=user.role_name, resource_type="document",
+          resource_id=d.id, details={"bytes": len(data)})
+    return doc_to_dict(d)
+
+
+@router.get("/documents/{document_id}/raw", summary="Original text of a Markdown/TXT document, for editing (admin)")
+def raw_content(document_id: int, user: AdminUser, db: DB) -> dict:
+    d = db.get(KnowledgeDocument, document_id)
+    if d is None:
+        raise NotFoundError("Document not found.")
+    if d.file_type not in ("md", "txt"):
+        raise AppError("Only Markdown and text documents can be edited in the browser.", code="not_editable")
+    path = get_settings().upload_path / d.stored_name
+    return {"id": d.id, "title": d.title, "file_type": d.file_type, "content": path.read_text(encoding="utf-8", errors="replace")}

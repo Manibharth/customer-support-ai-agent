@@ -1,10 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Eye, EyeOff } from 'lucide-react'
 import { Logo } from '../../components/layout/AppShell'
 import { Button, Field, Input } from '../../components/ui/primitives'
 import { homeFor, useAuth } from '../../hooks/useAuth'
-import { errorMessage } from '../../services/api'
+import { api, errorMessage } from '../../services/api'
 import { toast } from '../../stores/ui'
 
 function AuthFrame({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
@@ -32,7 +32,7 @@ function AuthFrame({ title, subtitle, children, footer }: { title: string; subti
   )
 }
 
-function PasswordInput({ id, value, onChange, autoComplete }: { id: string; value: string; onChange: (v: string) => void; autoComplete: string }) {
+export function PasswordInput({ id, value, onChange, autoComplete }: { id: string; value: string; onChange: (v: string) => void; autoComplete: string }) {
   const [show, setShow] = useState(false)
   return (
     <div className="relative">
@@ -75,6 +75,9 @@ export function Login() {
         {error && <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">{error}</div>}
         <Field label="Email">{(id) => <Input id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />}</Field>
         <Field label="Password">{(id) => <PasswordInput id={id} value={password} onChange={setPassword} autoComplete="current-password" />}</Field>
+        <div className="-mt-2 text-right">
+          <Link to="/forgot-password" className="text-sm font-medium text-indigo-700 hover:underline dark:text-indigo-300">Forgot password?</Link>
+        </div>
         <Button type="submit" className="w-full" loading={loading}>Sign in</Button>
       </form>
     </AuthFrame>
@@ -125,6 +128,83 @@ export function Register() {
         <Button type="submit" className="w-full" loading={loading}>Create account</Button>
         <p className="text-xs text-slate-500 dark:text-slate-400">New accounts receive clearly labelled demo orders. No real purchases or payments exist in this app.</p>
       </form>
+    </AuthFrame>
+  )
+}
+
+export function ForgotPassword() {
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return setError('Enter a valid e-mail address.')
+    setError(null)
+    setLoading(true)
+    try {
+      const r = await api<{ message: string }>('/auth/forgot-password', { method: 'POST', body: { email: email.trim() } })
+      setSent(r.message)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+  return (
+    <AuthFrame title="Forgot your password?" subtitle="We'll send a one-time link to reset it." footer={<>Remembered it? <Link to="/login" className="font-medium text-indigo-700 hover:underline dark:text-indigo-300">Back to sign in</Link></>}>
+      {sent ? (
+        <div role="status" className="rounded-lg bg-slate-100 p-4 text-sm text-slate-700 dark:bg-navy-800 dark:text-slate-200">{sent}</div>
+      ) : (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          {error && <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">{error}</div>}
+          <Field label="Email">{(id) => <Input id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />}</Field>
+          <Button type="submit" className="w-full" loading={loading}>Send reset link</Button>
+        </form>
+      )}
+    </AuthFrame>
+  )
+}
+
+export function ResetPassword() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const token = params.get('token') ?? ''
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const issue = password ? passwordProblems(password) : null
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (passwordProblems(password)) return setError(passwordProblems(password))
+    if (password !== confirm) return setError('The two passwords do not match.')
+    setError(null)
+    setLoading(true)
+    try {
+      await api('/auth/reset-password', { method: 'POST', body: { token, new_password: password } })
+      toast.success('Password changed', 'Sign in with your new password.')
+      navigate('/login', { replace: true })
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setLoading(false)
+    }
+  }
+  return (
+    <AuthFrame title="Choose a new password" subtitle="Reset links work once and expire after 30 minutes." footer={<Link to="/forgot-password" className="font-medium text-indigo-700 hover:underline dark:text-indigo-300">Request a new link</Link>}>
+      {!token ? (
+        <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">This reset link is incomplete. Request a new one.</div>
+      ) : (
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          {error && <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30">{error}</div>}
+          <Field label="New password" hint="10+ characters with three of: lowercase, uppercase, number, symbol" error={issue}>
+            {(id) => <PasswordInput id={id} value={password} onChange={setPassword} autoComplete="new-password" />}
+          </Field>
+          <Field label="Confirm new password">{(id) => <PasswordInput id={id} value={confirm} onChange={setConfirm} autoComplete="new-password" />}</Field>
+          <Button type="submit" className="w-full" loading={loading}>Save new password</Button>
+        </form>
+      )}
     </AuthFrame>
   )
 }

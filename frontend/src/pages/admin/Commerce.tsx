@@ -27,7 +27,7 @@ export function AdminOrders() {
   })
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title={<span className="flex items-center gap-3">Order management <DemoBadge /></span>} description="Demonstration orders across all customers. Status changes are audited." />
+      <PageHeader refreshable title={<span className="flex items-center gap-3">Order management <DemoBadge /></span>} description="Demonstration orders across all customers. Status changes are audited." />
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1) }} placeholder="Search order number" className="sm:w-72" />
@@ -79,7 +79,7 @@ export function AdminRefunds() {
   })
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Refund management" description="Review refund requests. Approval only records a decision — this demo never moves real money." />
+      <PageHeader refreshable title="Refund management" description="Review refund requests. Approval only records a decision — this demo never moves real money." />
       <Card>
         <Toolbar>
           <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1) }} className="sm:w-44" aria-label="Status">

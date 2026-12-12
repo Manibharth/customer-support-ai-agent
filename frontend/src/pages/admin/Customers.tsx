@@ -22,7 +22,7 @@ export function Customers() {
   const list = useQuery({ queryKey: ['customers', dq, page], queryFn: () => api<Page<CustomerRow>>('/admin/customers', { query: { q: dq, page, page_size: 20 } }) })
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Customers" description="Every customer account with support activity." />
+      <PageHeader refreshable title="Customers" description="Every customer account with support activity." />
       <Card>
         <Toolbar><SearchInput value={q} onChange={(v) => { setQ(v); setPage(1) }} placeholder="Search name, email or customer number" className="sm:w-96" /></Toolbar>
         {list.isLoading ? <SkeletonRows /> : list.isError ? <ErrorState message={errorMessage(list.error)} onRetry={() => list.refetch()} /> : list.data?.items.length ? (

@@ -20,7 +20,7 @@ export default function Refunds() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Refund requests" description={<span className="flex items-center gap-2">Request and track refunds. Every request is reviewed by our team. <DemoBadge /></span>}
+      <PageHeader refreshable title="Refund requests" description={<span className="flex items-center gap-2">Request and track refunds. Every request is reviewed by our team. <DemoBadge /></span>}
         actions={<Button icon={<RotateCcw className="h-4 w-4" />} onClick={() => { setOrderId(null); setOpen(true) }}>Request a refund</Button>} />
       <Card>
         <CardHeader title="Your requests" description="Refunds are paid to the original payment method within 5–10 business days after approval (simulated in this demo)." />

@@ -20,7 +20,7 @@ export default function Orders() {
   const invoices = useQuery({ queryKey: ['invoices'], queryFn: () => api<Page<Invoice> & { issues: string[] }>('/invoices', { query: { page_size: 20 } }) })
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Order history" description={<span className="flex items-center gap-2">Your orders and invoices <DemoBadge /></span>} />
+      <PageHeader refreshable title="Order history" description={<span className="flex items-center gap-2">Your orders and invoices <DemoBadge /></span>} />
       {invoices.data?.issues.length ? (
         <div className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-500/30" role="status">
           <p className="font-medium">Billing attention needed</p>

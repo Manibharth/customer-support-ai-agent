@@ -8,9 +8,15 @@ from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import DB, CurrentUser, InteractiveUser, client_meta
 from app.core.config import get_settings
-from app.core.errors import ForbiddenError, UnauthorizedError
+from sqlalchemy import select
+
+from app.core.errors import AppError, ForbiddenError, UnauthorizedError
 from app.core.security import create_access_token, hash_password, new_csrf_token, verify_password
+from app.models import User
 from app.schemas.auth import (
+    ForgotPasswordRequest,
+    NotificationPrefsUpdate,
+    ResetPasswordRequest,
     LoginRequest,
     PasswordChange,
     ProfileUpdate,
@@ -21,6 +27,8 @@ from app.schemas.auth import (
 )
 from app.services import auth_service
 from app.services.audit import audit
+from app.services.mailer import send_mail
+from app.services.notifications import NOTIFICATION_TYPES, notify_role
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 REFRESH_COOKIE = "refresh_token"
@@ -151,3 +159,67 @@ def change_password(body: PasswordChange, request: Request, user: InteractiveUse
     resp = Response(status_code=204)
     _clear_session_cookies(resp)
     return resp
+
+
+# --- Password reset ---------------------------------------------------------------------------------
+FORGOT_MESSAGE = ("If an account exists for that e-mail, a reset link has been sent. This local app has no mail "
+                  "server: the link is written to data/logs/outbox.log, and an administrator can also create one "
+                  "for you under Users & Roles.")
+
+
+@router.post("/forgot-password", status_code=202, summary="Request a password reset link (always answers the same way)")
+def forgot_password(body: ForgotPasswordRequest, request: Request, db: DB) -> dict:
+    """Never reveals whether the e-mail exists (prevents account enumeration)."""
+    user = db.scalar(select(User).where(User.email == body.email.strip().lower()))
+    if user is not None and user.is_active:
+        raw, expires = auth_service.create_reset_token(db, user)
+        send_mail(user.email, "Reset your password",
+                  f"Hi {user.full_name},\n\nUse this link within {get_settings().password_reset_minutes} minutes to choose a "
+                  f"new password:\n{auth_service.reset_url(raw)}\n\nIf you didn't ask for this, you can ignore this e-mail.")
+        notify_role(db, "admin", "password_reset_requested", f"Password reset requested: {user.email}",
+                    "A reset link was sent to the outbox. You can also create one under Users & Roles.", "/admin/users")
+        db.commit()
+    else:
+        audit(db, "auth.password_reset_request", status="failure", details={"reason": "unknown_or_disabled"},
+              ip=client_meta(request)["ip"])
+    return {"message": FORGOT_MESSAGE}
+
+
+@router.post("/reset-password", status_code=204, summary="Set a new password with a reset token")
+def reset_password(body: ResetPasswordRequest, request: Request, db: DB) -> Response:
+    auth_service.reset_password(db, body.token, body.new_password, ip=client_meta(request)["ip"])
+    resp = Response(status_code=204)
+    _clear_session_cookies(resp)
+    return resp
+
+
+# --- Notification preferences -----------------------------------------------------------------------
+def _prefs_payload(user) -> dict:
+    staff_only = {"ticket_assigned", "refund_requested", "password_reset_requested"}
+    admin_only = {"password_reset_requested"}
+    items = []
+    for key, label in NOTIFICATION_TYPES.items():
+        if key in admin_only and user.role_name != "admin":
+            continue
+        if key in staff_only and user.role_name == "customer":
+            continue
+        if key == "agent_reply" and user.role_name != "customer":
+            continue
+        items.append({"type": key, "label": label, "enabled": (user.notification_prefs or {}).get(key, True) is not False})
+    return {"preferences": items}
+
+
+@router.get("/me/notification-preferences", summary="Which notifications you receive")
+def get_notification_prefs(user: CurrentUser) -> dict:
+    return _prefs_payload(user)
+
+
+@router.patch("/me/notification-preferences", summary="Turn notification types on or off")
+def update_notification_prefs(body: NotificationPrefsUpdate, user: InteractiveUser, db: DB) -> dict:
+    unknown = set(body.prefs) - set(NOTIFICATION_TYPES)
+    if unknown:
+        raise AppError(f"Unknown notification types: {', '.join(sorted(unknown))}", code="unknown_notification_type")
+    user.notification_prefs = {**(user.notification_prefs or {}), **body.prefs}
+    db.commit()
+    audit(db, "user.notification_prefs", actor_id=user.id, actor_role=user.role_name, details=body.prefs)
+    return _prefs_payload(user)

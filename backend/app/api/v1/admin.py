@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, or_, select
 
-from app.agents.llm import get_llm
+from app.agents.llm import LLMUnavailableError, get_llm
 from app.api.deps import DB, AdminUser, InteractiveAdmin, Pagination, StaffUser
 from app.core.errors import AppError, ForbiddenError, NotFoundError
 from app.models import (
@@ -341,3 +341,45 @@ def revoke_api_key(key_id: int, user: InteractiveAdmin, db: DB, confirm: bool = 
         raise AppError("Add ?confirm=true to revoke this key. Integrations using it will stop working immediately.",
                        code="confirmation_required")
     return api_key_service.to_dict(api_key_service.revoke(db, key, user))
+
+
+# --- Password reset links (no mail server needed) -----------------------------------------------------
+@router.post("/users/{user_id}/reset-link", summary="Create a one-time password reset link for a user (admin)")
+def create_reset_link(user_id: int, user: InteractiveAdmin, db: DB) -> dict:
+    target = db.get(User, user_id)
+    if target is None:
+        raise NotFoundError("User not found.")
+    if not target.is_active:
+        raise AppError("Activate the account before creating a reset link.", code="account_disabled")
+    raw, expires = auth_service.create_reset_token(db, target, created_by=user)
+    return {"reset_url": auth_service.reset_url(raw), "expires_at": expires.isoformat(),
+            "note": "Share this link privately. It works once and expires soon."}
+
+
+# --- AI connection test -------------------------------------------------------------------------------
+@router.post("/ai/test", summary="Test the local AI: health, a tiny generation and an embedding")
+async def test_ai(user: StaffUser, db: DB) -> dict:
+    import time
+
+    llm = get_llm()
+    health = await llm.health()
+    model = settings_service.get(db, "ai.model")
+    result: dict = {"model": model, "embedding_model": health.get("embedding_model"), "server": health}
+    t0 = time.perf_counter()
+    try:
+        sample = await llm.chat([{"role": "system", "content": "Reply with exactly: OK"},
+                                 {"role": "user", "content": "Connection test"}],
+                                model=model, temperature=0.0, max_tokens=8)
+        result["chat"] = {"ok": True, "ms": int((time.perf_counter() - t0) * 1000), "sample": sample.strip()[:60]}
+    except LLMUnavailableError as exc:
+        result["chat"] = {"ok": False, "ms": int((time.perf_counter() - t0) * 1000), "error": str(exc)[:300]}
+    t1 = time.perf_counter()
+    try:
+        vec = (await llm.embed(["search_query: connection test"]))[0]
+        result["embeddings"] = {"ok": True, "ms": int((time.perf_counter() - t1) * 1000), "dimensions": len(vec)}
+    except LLMUnavailableError as exc:
+        result["embeddings"] = {"ok": False, "ms": int((time.perf_counter() - t1) * 1000), "error": str(exc)[:300]}
+    result["ok"] = bool(result["chat"]["ok"] and result["embeddings"]["ok"])
+    audit(db, "ai.connection_test", actor_id=user.id, actor_role=user.role_name, status="success" if result["ok"] else "failure",
+          details={"chat_ms": result["chat"]["ms"], "embed_ms": result["embeddings"]["ms"]})
+    return result

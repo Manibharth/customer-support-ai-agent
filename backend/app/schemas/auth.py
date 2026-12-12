@@ -111,3 +111,21 @@ class PasswordChange(BaseModel):
     @classmethod
     def check_password(cls, v: str) -> str:
         return _password_policy(v)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def check_password(cls, v: str) -> str:
+        return _password_policy(v)
+
+
+class NotificationPrefsUpdate(BaseModel):
+    prefs: dict[str, bool] = Field(description="Notification type -> enabled")

@@ -83,6 +83,9 @@ class Actor:
     def patch(self, path, **kw):
         return self.client.patch(API + path, headers=self.h, **kw)
 
+    def put(self, path, **kw):
+        return self.client.put(API + path, headers=self.h, **kw)
+
     def delete(self, path, **kw):
         return self.client.delete(API + path, headers=self.h, **kw)
 

@@ -19,7 +19,7 @@ export default function Analytics() {
   const d = q.data
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader eyebrow="Insights" title="Analytics & reports" description="Agent performance, retrieval quality and customer sentiment — computed from database records." actions={<DateRange r={r} />} />
+      <PageHeader refreshable eyebrow="Insights" title="Analytics & reports" description="Agent performance, retrieval quality and customer sentiment — computed from database records." actions={<DateRange r={r} />} />
       {q.isError && <Card><ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /></Card>}
       {q.isLoading || !d ? <div className="grid gap-4 md:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div> : (
         <>

@@ -92,7 +92,7 @@ def message_to_dict(m: Message) -> dict:
         "agent_name": m.agent_name, "intent": m.intent, "sentiment": m.sentiment, "latency_ms": m.latency_ms,
         "citations": m.citations or [], "actions": m.actions or [],
         "meta": {k: v for k, v in (m.meta or {}).items() if k in ("validation", "trace", "llm_used", "sender_name",
-                                                                   "degraded", "ticket_number")},
+                                                                   "degraded", "ticket_number", "stopped")},
         "attachments": [{"id": a.id, "filename": a.filename, "content_type": a.content_type, "size_bytes": a.size_bytes}
                         for a in m.attachments],
         "created_at": m.created_at.isoformat() if m.created_at else None,

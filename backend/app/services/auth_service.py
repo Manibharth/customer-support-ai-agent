@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.errors import ConflictError, UnauthorizedError
+from app.core.errors import AppError, ConflictError, UnauthorizedError
 from app.core.security import (
     create_access_token,
     hash_password,
@@ -18,7 +18,7 @@ from app.core.security import (
     utcnow,
     verify_password,
 )
-from app.models import Customer, RefreshToken, Role, User
+from app.models import Customer, PasswordResetToken, RefreshToken, Role, User
 from app.services import settings_service
 from app.services.audit import audit
 from app.services.demo_data import create_demo_orders
@@ -149,3 +149,42 @@ def revoke_all_for_user(db: Session, user_id: int) -> None:
     db.execute(update(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
                .values(revoked_at=utcnow()))
     db.commit()
+
+
+# --- Password reset -----------------------------------------------------------------------------------
+def create_reset_token(db: Session, user: User, created_by: User | None = None) -> tuple[str, object]:
+    """Create a one-time reset token (older unused tokens for the user are invalidated)."""
+    now = utcnow()
+    db.execute(update(PasswordResetToken).where(PasswordResetToken.user_id == user.id,
+                                                PasswordResetToken.used_at.is_(None)).values(used_at=now))
+    raw = secrets.token_urlsafe(32)
+    expires = now + timedelta(minutes=get_settings().password_reset_minutes)
+    db.add(PasswordResetToken(user_id=user.id, token_hash=hash_token(raw), created_by_id=created_by.id if created_by else None,
+                              expires_at=expires))
+    db.commit()
+    audit(db, "auth.password_reset_link", actor_id=created_by.id if created_by else user.id,
+          actor_role=created_by.role_name if created_by else user.role_name, resource_type="user", resource_id=user.id,
+          details={"by_admin": created_by is not None})
+    return raw, expires
+
+
+def reset_url(raw: str) -> str:
+    return f"{get_settings().public_app_url.rstrip('/')}/reset-password?token={raw}"
+
+
+def reset_password(db: Session, raw: str, new_password: str, *, ip: str | None = None) -> User:
+    now = utcnow()
+    tok = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == hash_token(raw or "")))
+    if tok is None or tok.used_at is not None or tok.expires_at <= now:
+        audit(db, "auth.password_reset", status="failure", details={"reason": "invalid_or_expired"}, ip=ip)
+        raise AppError("This reset link is invalid or has expired. Request a new one.", code="invalid_reset_token")
+    user = db.get(User, tok.user_id)
+    if user is None or not user.is_active:
+        raise AppError("This account is disabled.", code="account_disabled")
+    user.password_hash = hash_password(new_password)
+    user.failed_login_count, user.locked_until = 0, None
+    tok.used_at = now
+    db.commit()
+    revoke_all_for_user(db, user.id)  # sign out everywhere
+    audit(db, "auth.password_reset", actor_id=user.id, actor_role=user.role_name, ip=ip)
+    return user

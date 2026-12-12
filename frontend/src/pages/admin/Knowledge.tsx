@@ -1,9 +1,9 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Eye, RefreshCw, Search, Trash2, UploadCloud } from 'lucide-react'
+import { BookOpen, Eye, FilePlus2, Pencil, RefreshCw, Search, Trash2, UploadCloud } from 'lucide-react'
 import { PageHeader, Pagination, SearchInput, StatCard, Table, Td, Toolbar } from '../../components/ui/data'
 import { ConfirmDialog, EmptyState, ErrorState, Modal } from '../../components/ui/overlay'
-import { Badge, Button, Card, CardHeader, Input, Select, SkeletonRows, StatusBadge } from '../../components/ui/primitives'
+import { Badge, Button, Card, CardHeader, Field, Input, Select, SkeletonRows, StatusBadge, Textarea } from '../../components/ui/primitives'
 import { useDebounce } from '../../hooks/useDebounce'
 import { api, errorMessage } from '../../services/api'
 import { useAuthStore } from '../../stores/auth'
@@ -63,6 +63,29 @@ export default function Knowledge() {
     onSuccess: () => { toast.success('Document deleted'); setDel(null); refresh() },
     onError: (e) => toast.error('Delete failed', errorMessage(e)),
   })
+  // Write a new article / edit an existing Markdown or text document in the browser.
+  const [writing, setWriting] = useState(false)
+  const [article, setArticle] = useState({ title: '', category: 'faq', content: '', is_published: true })
+  const createArticle = useMutation({
+    mutationFn: () => api<KnowledgeDoc>('/knowledge/articles', { method: 'POST', body: article }),
+    onSuccess: (d) => { toast.success(`Article “${d.title}” saved`, 'Indexing in the background…'); setWriting(false); setArticle({ title: '', category: 'faq', content: '', is_published: true }); refresh() },
+    onError: (e) => toast.error('Could not save article', errorMessage(e)),
+  })
+  const [editing, setEditing] = useState<string | null>(null)
+  const startEdit = async (id: number) => {
+    try {
+      const raw = await api<{ content: string }>(`/knowledge/documents/${id}/raw`)
+      setEditing(raw.content)
+    } catch (err) {
+      toast.error('Cannot edit this document', errorMessage(err))
+    }
+  }
+  const saveEdit = useMutation({
+    mutationFn: () => api<KnowledgeDoc>(`/knowledge/documents/${view}/content`, { method: 'PUT', body: { content: editing } }),
+    onSuccess: () => { toast.success('Document updated', 'Re-indexing in the background…'); setEditing(null); refresh() },
+    onError: (e) => toast.error('Could not save changes', errorMessage(e)),
+  })
+
   const publish = useMutation({
     mutationFn: (d: KnowledgeDoc) => api(`/knowledge/documents/${d.id}`, { method: 'PATCH', body: { is_published: !d.is_published } }),
     onSuccess: refresh,
@@ -81,8 +104,11 @@ export default function Knowledge() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Knowledge base" description="Documents are chunked (~700 tokens), embedded locally with nomic-embed-text and stored in ChromaDB."
-        actions={admin && <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={reindex.isPending} onClick={() => reindex.mutate(undefined)}>Reindex all</Button>} />
+      <PageHeader refreshable title="Knowledge base" description="Documents are chunked (~700 tokens), embedded locally with nomic-embed-text and stored in ChromaDB."
+        actions={admin && <>
+          <Button icon={<FilePlus2 className="h-4 w-4" />} onClick={() => setWriting(true)}>New article</Button>
+          <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={reindex.isPending} onClick={() => reindex.mutate(undefined)}>Reindex all</Button>
+        </>} />
       <div className="mb-6 grid gap-4 sm:grid-cols-4">
         <StatCard label="Documents" value={stats.data?.documents ?? '—'} icon={<BookOpen className="h-5 w-5" />} />
         <StatCard label="Chunks" value={stats.data?.chunks ?? '—'} tone="navy" />
@@ -169,7 +195,34 @@ export default function Knowledge() {
           </>
         ) : <EmptyState icon={<BookOpen className="h-6 w-6" />} title="No documents yet" description="Upload policies and guides so the FAQ agent can answer with citations." />}
       </Card>
-      <Modal open={!!view} onClose={() => setView(null)} title={doc.data?.title ?? 'Document'} description={doc.data ? `${doc.data.chunk_count} chunks · ${doc.data.status}` : undefined} size="lg">
+      <Modal open={writing} onClose={() => setWriting(false)} title="New knowledge article" description="Written in Markdown, indexed for the AI assistant and cited in answers." size="lg"
+        footer={<><Button variant="secondary" onClick={() => setWriting(false)}>Cancel</Button>
+          <Button onClick={() => createArticle.mutate()} loading={createArticle.isPending} disabled={article.title.trim().length < 3 || article.content.trim().length < 20}>Save & index</Button></>}>
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="sm:col-span-2"><Field label="Title">{(id) => <Input id={id} value={article.title} maxLength={200} onChange={(e) => setArticle({ ...article, title: e.target.value })} />}</Field></div>
+            <Field label="Category">{(id) => (
+              <Select id={id} value={article.category} onChange={(e) => setArticle({ ...article, category: e.target.value })}>
+                {['faq', 'policy', 'billing', 'shipping', 'product', 'account', 'general'].map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
+            )}</Field>
+          </div>
+          <Field label="Content (Markdown)" hint="At least 20 characters. Use ## headings and numbered steps; the AI cites sections.">
+            {(id) => <Textarea id={id} rows={12} className="font-mono text-xs" value={article.content} onChange={(e) => setArticle({ ...article, content: e.target.value })} placeholder={'## How do I…\n\n1. First step\n2. Second step'} />}
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={article.is_published} onChange={(e) => setArticle({ ...article, is_published: e.target.checked })} className="h-4 w-4 rounded border-slate-300" />
+            Publish to customers (unpublished articles are visible to staff only)
+          </label>
+        </div>
+      </Modal>
+      <Modal open={!!view} onClose={() => { setView(null); setEditing(null) }} title={doc.data?.title ?? 'Document'} description={doc.data ? `${doc.data.chunk_count} chunks · ${doc.data.status}` : undefined} size="lg"
+        footer={admin && doc.data && ['md', 'txt'].includes(doc.data.file_type) ? (editing === null
+          ? <Button variant="secondary" icon={<Pencil className="h-4 w-4" />} onClick={() => view && startEdit(view)}>Edit content</Button>
+          : <><Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button><Button onClick={() => saveEdit.mutate()} loading={saveEdit.isPending} disabled={(editing ?? '').trim().length < 20}>Save & re-index</Button></>) : undefined}>
+        {editing !== null ? (
+          <Textarea rows={16} className="font-mono text-xs" value={editing} onChange={(e) => setEditing(e.target.value)} aria-label="Document content" />
+        ) : (
         <div className="max-h-[60vh] space-y-3 overflow-y-auto">
           {doc.data?.chunks?.map((c) => (
             <div key={c.index} className="rounded-lg p-3 text-sm ring-1 ring-slate-200 dark:ring-navy-700">
@@ -178,6 +231,7 @@ export default function Knowledge() {
             </div>
           ))}
         </div>
+        )}
       </Modal>
       <ConfirmDialog open={!!del} onClose={() => setDel(null)} danger loading={remove.isPending} confirmLabel="Delete document"
         title={`Delete “${del?.title ?? ''}”?`} description="The file, its chunks and its vectors will be permanently removed. The assistant will no longer cite it."

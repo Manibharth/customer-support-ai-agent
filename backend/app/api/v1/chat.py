@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import uuid
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, File, Query, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 
 from app.api.deps import DB, CurrentUser, Pagination, is_staff
 from app.core.config import get_settings
@@ -211,3 +214,84 @@ def agent_reply(conversation_id: int, body: AgentReply, user: CurrentUser, db: D
     audit(db, "conversation.agent_reply", actor_id=user.id, actor_role=user.role_name, resource_type="conversation",
           resource_id=conv.id)
     return convs.message_to_dict(msg)
+
+
+# --- Conversation management: stop, rename, clear, download --------------------------------------
+class StopBody(BaseModel):
+    conversation_id: int
+
+
+@router.post("/chat/stop", summary="Stop the AI response that is being generated for a conversation")
+def stop_generation(body: StopBody, user: CurrentUser, db: DB) -> dict:
+    conv = convs.get_conversation_for_user(db, body.conversation_id, user)
+    if conv.user_id != user.id:
+        raise ForbiddenError("You can only stop your own conversations.")
+    return {"stopped": chat_service.cancel_generation(conv.id)}
+
+
+class ConversationRename(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+def _own_conversation(db, conversation_id: int, user: User) -> Conversation:
+    conv = convs.get_conversation_for_user(db, conversation_id, user)
+    if conv.user_id != user.id:
+        raise ForbiddenError("Only the conversation's owner can change it.")
+    return conv
+
+
+@router.patch("/conversations/{conversation_id}", summary="Rename one of your conversations")
+def rename_conversation(conversation_id: int, body: ConversationRename, user: CurrentUser, db: DB) -> dict:
+    conv = _own_conversation(db, conversation_id, user)
+    title = re.sub(r"\s+", " ", body.title).strip()
+    if not title:
+        raise AppError("Title cannot be empty.", code="invalid_title")
+    conv.title = title[:200]
+    db.commit()
+    return convs.conversation_to_dict(conv)
+
+
+@router.delete("/conversations/{conversation_id}/messages", summary="Clear all messages but keep the conversation (confirm=true)")
+def clear_conversation(conversation_id: int, user: CurrentUser, db: DB, confirm: bool = Query(False)) -> dict:
+    conv = _own_conversation(db, conversation_id, user)
+    if not confirm:
+        raise AppError("Add ?confirm=true to permanently clear this conversation's messages.", code="confirmation_required")
+    chat_service.cancel_generation(conv.id)
+    removed = db.execute(delete(Message).where(Message.conversation_id == conv.id)).rowcount or 0
+    conv.message_count, conv.summary, conv.summary_message_count = 0, None, 0
+    conv.last_intent = conv.last_sentiment = None
+    db.commit()
+    audit(db, "conversation.clear", actor_id=user.id, actor_role=user.role_name, resource_type="conversation",
+          resource_id=conv.id, details={"messages_removed": removed})
+    return convs.conversation_to_dict(conv)
+
+
+@router.get("/conversations/{conversation_id}/export", summary="Download a conversation (Markdown, text or JSON)")
+def export_conversation(conversation_id: int, user: CurrentUser, db: DB,
+                        format: Literal["md", "txt", "json"] = "md") -> Response:
+    conv = convs.get_conversation_for_user(db, conversation_id, user)
+    msgs = db.scalars(select(Message).where(Message.conversation_id == conv.id).order_by(Message.id)).all()
+    who = {"user": "You" if conv.user_id == user.id else "Customer", "assistant": "Assistant", "agent": "Support agent",
+           "system": "System"}
+    safe_title = re.sub(r"[^A-Za-z0-9 _-]", "", conv.title).strip().replace(" ", "_")[:60] or f"conversation_{conv.id}"
+    if format == "json":
+        body = json.dumps({"conversation": convs.conversation_to_dict(conv),
+                           "messages": [convs.message_to_dict(m) for m in msgs]}, indent=2, default=str)
+        media = "application/json"
+    else:
+        lines = [f"# {conv.title}" if format == "md" else conv.title,
+                 f"Conversation #{conv.id} · exported {utcnow().strftime('%Y-%m-%d %H:%M')} UTC", ""]
+        for m in msgs:
+            name = (m.meta or {}).get("sender_name") or who.get(m.role, m.role)
+            stamp = m.created_at.strftime("%Y-%m-%d %H:%M") if m.created_at else ""
+            lines.append(f"**{name}** ({stamp})" if format == "md" else f"[{stamp}] {name}:")
+            lines.append(m.content)
+            for c in m.citations or []:
+                lines.append(f"  - Source: {c.get('title')}")
+            lines.append("")
+        body = "\n".join(lines)
+        media = "text/markdown; charset=utf-8" if format == "md" else "text/plain; charset=utf-8"
+    audit(db, "conversation.export", actor_id=user.id, actor_role=user.role_name, resource_type="conversation",
+          resource_id=conv.id, details={"format": format})
+    return Response(content=body, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{safe_title}.{format}"'})

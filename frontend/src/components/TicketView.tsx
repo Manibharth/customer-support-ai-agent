@@ -33,7 +33,7 @@ export function TicketView({ id }: { id: number }) {
     onError: (e) => toast.error('Could not send reply', errorMessage(e)),
   })
   const update = useMutation({
-    mutationFn: (changes: Record<string, string>) => api(`/tickets/${id}`, { method: 'PATCH', body: changes }),
+    mutationFn: (changes: Record<string, string | boolean>) => api(`/tickets/${id}`, { method: 'PATCH', body: changes }),
     onSuccess: () => { refresh(); toast.success('Ticket updated') },
     onError: (e) => toast.error('Update failed', errorMessage(e)),
   })
@@ -147,8 +147,15 @@ export function TicketView({ id }: { id: number }) {
               </Select>
             </label>
             <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => update.mutate({ status: 'resolved' })} disabled={tk.status === 'resolved'}>Mark resolved</Button>
-              {user && tk.assignee?.id !== user.id && <Button variant="secondary" onClick={() => assign.mutate(user.id)}>Assign to me</Button>}
+              <Button className="flex-1" onClick={() => update.mutate({ status: 'resolved' })} disabled={tk.status === 'resolved'} loading={update.isPending}>Mark resolved</Button>
+              {user && tk.assignee?.id !== user.id && <Button variant="secondary" onClick={() => assign.mutate(user.id)} loading={assign.isPending}>Assign to me</Button>}
+            </div>
+            <div className="flex gap-2">
+              <Button variant={tk.is_escalated ? 'secondary' : 'outline'} className="flex-1" loading={update.isPending}
+                onClick={() => update.mutate({ is_escalated: !tk.is_escalated })}>
+                {tk.is_escalated ? 'Remove escalation' : 'Escalate (high priority)'}
+              </Button>
+              {closed && <Button variant="secondary" onClick={() => update.mutate({ status: 'open' })} loading={update.isPending}>Reopen</Button>}
             </div>
             {tk.assignments && tk.assignments.length > 0 && (
               <div>

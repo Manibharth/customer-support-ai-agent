@@ -170,8 +170,20 @@ def update_ticket(db: Session, ticket: SupportTicket, changes: dict, actor: User
     if "category" in changes and changes["category"] not in TICKET_CATEGORIES:
         raise AppError(f"Invalid category. Allowed: {', '.join(TICKET_CATEGORIES)}")
     before = {k: getattr(ticket, k) for k in changes}
+    if changes.get("is_escalated") is True and not ticket.is_escalated:
+        if ticket.priority in ("low", "medium") and "priority" not in changes:
+            changes["priority"] = "high"  # escalations jump the queue
+        if ticket.assigned_to_id is None:
+            agent = pick_agent(db)
+            if agent:
+                ticket.assigned_to_id = agent.id
+                db.add(TicketAssignment(ticket_id=ticket.id, assigned_to_id=agent.id, assigned_by_id=actor.id,
+                                        note="Auto-assigned on escalation"))
+        if ticket.assigned_to_id and ticket.assigned_to_id != actor.id:
+            notify(db, ticket.assigned_to_id, "ticket_assigned", f"Escalated: {ticket.ticket_number}", ticket.subject,
+                   f"/admin/tickets/{ticket.id}")
     for k, v in changes.items():
-        if k in ("status", "priority", "category", "subject"):
+        if k in ("status", "priority", "category", "subject", "is_escalated"):
             setattr(ticket, k, v)
     db.commit()
     db.refresh(ticket)

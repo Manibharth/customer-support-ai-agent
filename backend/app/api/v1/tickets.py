@@ -37,6 +37,7 @@ class TicketUpdate(BaseModel):
     priority: Priority | None = None
     category: Category | None = None
     subject: str | None = Field(None, min_length=3, max_length=200)
+    is_escalated: bool | None = Field(None, description="Staff only: escalate to / de-escalate from human priority handling")
 
 
 class CommentCreate(BaseModel):

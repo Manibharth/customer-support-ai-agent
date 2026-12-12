@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster } from './components/ui/overlay'
 import { AdminLayout, CustomerLayout, FullPageLoader, GuestOnly, RequireRole } from './layouts/layouts'
 import Landing from './pages/public/Landing'
-import { Login, NotFound, Register } from './pages/public/Auth'
+import { ForgotPassword, Login, NotFound, Register, ResetPassword } from './pages/public/Auth'
 import { api, ApiError, refreshSession } from './services/api'
 import { useAuthStore } from './stores/auth'
 import { useUIStore } from './stores/ui'
@@ -72,8 +72,10 @@ const router = createBrowserRouter([
     children: [
       { path: '/login', element: <Login /> },
       { path: '/register', element: <Register /> },
+      { path: '/forgot-password', element: <ForgotPassword /> },
     ],
   },
+  { path: '/reset-password', element: <ResetPassword /> },
   {
     element: <RequireRole roles={['customer']} />,
     children: [{
@@ -115,6 +117,7 @@ const router = createBrowserRouter([
         { path: 'agents', element: <Page><Agents /></Page> },
         { path: 'models', element: <Page><Models /></Page> },
         { path: 'analytics', element: <Page><Analytics /></Page> },
+        { path: 'account', element: <Page><Profile /></Page> },
         {
           element: <RequireRole roles={['admin']} />,
           children: [

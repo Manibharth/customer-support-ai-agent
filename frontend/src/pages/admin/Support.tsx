@@ -44,7 +44,7 @@ export function Inbox() {
   )
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader eyebrow="Human support" title="Support inbox" description="Escalations from the AI assistant and tickets that need a person. Refreshes automatically." />
+      <PageHeader refreshable eyebrow="Human support" title="Support inbox" description="Escalations from the AI assistant and tickets that need a person. Refreshes automatically." />
       {q.isError && <Card className="mb-6"><ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /></Card>}
       <Card className="mb-6">
         <CardHeader title={<span className="flex items-center gap-2"><Headset className="h-4 w-4 text-rose-500" /> Customers waiting in chat <Badge tone="red">{q.data?.waiting_conversations.length ?? 0}</Badge></span>} description="Conversations handed over by the escalation agent — reply directly in the chat." />
@@ -83,7 +83,7 @@ export function LiveConversations() {
   })
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Live conversations" description="Monitor AI conversations in real time and step in when needed." />
+      <PageHeader refreshable title="Live conversations" description="Monitor AI conversations in real time and step in when needed." />
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1) }} placeholder="Search customer or title" className="sm:w-72" />
@@ -198,7 +198,7 @@ export function AdminTickets() {
   })
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Ticket management" description="Filter, sort, assign and resolve support tickets." />
+      <PageHeader refreshable title="Ticket management" description="Filter, sort, assign and resolve support tickets." />
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Search number, subject, text" className="sm:w-64" />

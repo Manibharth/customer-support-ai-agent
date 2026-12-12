@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     refresh_token_days: int = 7
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     cookie_secure: bool = False
+    public_app_url: str = "http://localhost:5173"  # used to build links in e-mails (password reset)
+    password_reset_minutes: int = 30
     rate_limit_enabled: bool = True
     rate_limit_auth_per_minute: int = 20
     rate_limit_chat_per_minute: int = 30

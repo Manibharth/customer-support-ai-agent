@@ -21,7 +21,7 @@ export default function CustomerDashboard() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader eyebrow="Dashboard" title={`Welcome back, ${user?.full_name.split(' ')[0] ?? ''}`} description="Your orders, tickets and conversations at a glance." />
+      <PageHeader refreshable eyebrow="Dashboard" title={`Welcome back, ${user?.full_name.split(' ')[0] ?? ''}`} description="Your orders, tickets and conversations at a glance." />
 
       <Card className="mb-6 overflow-hidden">
         <div className="relative flex flex-col gap-4 overflow-hidden bg-navy-900 p-6 text-navy-50 md:flex-row md:items-center md:justify-between">

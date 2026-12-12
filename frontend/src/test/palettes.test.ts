@@ -17,14 +17,16 @@ describe('brand palettes (Premium Website Colour Combos guide)', () => {
       expect(css).toContain(`:root[data-brand="${p.id}"] {`)
       expect(css).toContain(`:root[data-brand="${p.id}"].dark {`)
     }
-    expect(css).toMatch(/:root, :root\[data-brand="dark-tech-violet"\]/)
-    expect(DEFAULT_PALETTE).toBe('dark-tech-violet')
+    expect(css).toMatch(/:root, :root\[data-brand="monochrome-noir"\]/)
+    expect(DEFAULT_PALETTE).toBe('monochrome-noir')
   })
-  it('keeps the exact guide colours for the default palette', () => {
-    const block = css.slice(css.indexOf(':root, :root[data-brand="dark-tech-violet"]'))
-    expect(block).toContain('--brand-indigo-600: #7457FF;') // Electric Violet buttons
-    expect(block).toContain('--brand-navy-950: #0A0A12;') // Void background (dark)
-    expect(block).toContain('--brand-slate-900: #1A1A2E;') // Deep Indigo text
+  it('keeps the exact guide colours for the default palette (03 Monochrome Noir)', () => {
+    const block = css.slice(css.indexOf(':root, :root[data-brand="monochrome-noir"]'))
+    expect(block).toContain('--brand-slate-50: #FFFFFF;') // White background (60%)
+    expect(block).toContain('--brand-slate-900: #111111;') // Ink text (30%)
+    expect(block).toContain('--brand-indigo-600: #111111;') // Ink buttons
+    expect(block).toContain('--brand-slate-200: #E5E5E5;') // Mist lines & dividers
+    expect(block).toContain('--brand-on-accent: #FFFFFF;') // white button text
   })
   it('applies a palette to the document and rejects unknown ids', () => {
     useUIStore.getState().setBrand('sage-sand', false)

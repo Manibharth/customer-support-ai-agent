@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 PY := backend/.venv/bin/python
 
-.PHONY: help setup seed start stop restart status palettes test test-backend test-frontend test-e2e test-integration build create-admin lock clean-data
+.PHONY: help setup seed start stop restart status palettes audit test test-backend test-frontend test-e2e test-integration build create-admin lock clean-data
 
 help:
 	@echo "make setup            Create venv, install deps, generate .env, pull Ollama models, migrate DB"
@@ -12,6 +12,7 @@ help:
 	@echo "make test-e2e         Playwright end-to-end tests (requires make start)"
 	@echo "make create-admin     Interactively create an administrator account"
 	@echo "make palettes         Regenerate colour themes from scripts/generate_palettes.py (checks WCAG AA)"
+	@echo "make audit            Rediscover every button/form and rewrite docs/button-audit.md"
 
 setup:
 	@bash scripts/setup.sh
@@ -49,6 +50,9 @@ test-e2e:
 
 palettes:
 	python3 scripts/generate_palettes.py
+
+audit:
+	python3 scripts/button_audit.py
 
 create-admin:
 	@$(PY) scripts/create_admin.py

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, FileClock, ShieldCheck, UserPlus } from 'lucide-react'
+import { Check, ChevronDown, Copy, FileClock, KeyRound, ShieldCheck, UserPlus } from 'lucide-react'
 import { BrandPalettePicker } from '../../components/BrandPalettePicker'
 import { SettingsForm } from '../../components/SettingsForm'
 import { PageHeader, Pagination, SearchInput, Table, Td, Toolbar } from '../../components/ui/data'
@@ -30,6 +30,16 @@ export function Users() {
     onSuccess: () => { toast.success('Staff account created'); setCreating(false); setForm({ full_name: '', email: '', password: '', role: 'agent' }); qc.invalidateQueries({ queryKey: ['users'] }) },
     onError: (e) => toast.error('Could not create user', errorMessage(e)),
   })
+  const [resetLink, setResetLink] = useState<{ user: User; url: string; expires_at: string } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const makeLink = useMutation({
+    mutationFn: (u: User) => api<{ reset_url: string; expires_at: string }>(`/admin/users/${u.id}/reset-link`, { method: 'POST' }).then((d) => ({ user: u, url: d.reset_url, expires_at: d.expires_at })),
+    onSuccess: (d) => { setCopied(false); setResetLink(d) },
+    onError: (e) => toast.error('Could not create reset link', errorMessage(e)),
+  })
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(resetLink!.url); setCopied(true) } catch { toast.error('Copy failed', 'Select the link and copy it manually.') }
+  }
   const patch = useMutation({
     mutationFn: () => api(`/admin/users/${change!.user.id}`, { method: 'PATCH', body: { role: change!.role, is_active: change!.is_active, confirm: true } }),
     onSuccess: () => { toast.success('User updated'); setChange(null); qc.invalidateQueries({ queryKey: ['users'] }) },
@@ -43,7 +53,7 @@ export function Users() {
   }
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Users & roles" description="Role-based access: customers, support agents and administrators." actions={<Button icon={<UserPlus className="h-4 w-4" />} onClick={() => setCreating(true)}>Add staff member</Button>} />
+      <PageHeader refreshable title="Users & roles" description="Role-based access: customers, support agents and administrators." actions={<Button icon={<UserPlus className="h-4 w-4" />} onClick={() => setCreating(true)}>Add staff member</Button>} />
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1) }} placeholder="Search name or email" className="sm:w-72" />
@@ -67,7 +77,12 @@ export function Users() {
                   <Td><Badge tone={u.is_active ? 'green' : 'red'}>{u.is_active ? 'active' : 'disabled'}</Badge></Td>
                   <Td>{timeAgo(u.last_login_at)}</Td>
                   <Td>{formatDate(u.created_at)}</Td>
-                  <Td className="text-right">{u.id !== me?.id && <Button size="sm" variant={u.is_active ? 'secondary' : 'outline'} onClick={() => setChange({ user: u, is_active: !u.is_active })}>{u.is_active ? 'Deactivate' : 'Activate'}</Button>}</Td>
+                  <Td className="whitespace-nowrap text-right">
+                    <span className="inline-flex gap-2">
+                      {u.is_active && <Button size="sm" variant="ghost" icon={<KeyRound className="h-3.5 w-3.5" />} loading={makeLink.isPending && makeLink.variables?.id === u.id} onClick={() => makeLink.mutate(u)}>Reset link</Button>}
+                      {u.id !== me?.id && <Button size="sm" variant={u.is_active ? 'secondary' : 'outline'} onClick={() => setChange({ user: u, is_active: !u.is_active })}>{u.is_active ? 'Deactivate' : 'Activate'}</Button>}
+                    </span>
+                  </Td>
                 </tr>
               ))}
             </Table>
@@ -83,6 +98,14 @@ export function Users() {
           <Field label="Temporary password" hint="10+ chars, three of: lowercase, uppercase, number, symbol">{(id) => <Input id={id} type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}</Field>
           <Field label="Role">{(id) => <Select id={id} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="agent">Support agent</option><option value="admin">Administrator</option></Select>}</Field>
         </form>
+      </Modal>
+      <Modal open={!!resetLink} onClose={() => setResetLink(null)} title={`Password reset link for ${resetLink?.user.full_name ?? ''}`}
+        description="Share it privately (not in a public channel). It works once and expires in 30 minutes. Creating a new link cancels older ones."
+        footer={<Button onClick={() => setResetLink(null)}>Done</Button>}>
+        <div className="flex items-center gap-2">
+          <code data-testid="reset-link" className="flex-1 break-all rounded-lg bg-slate-100 p-3 font-mono text-xs dark:bg-navy-800">{resetLink?.url}</code>
+          <Button variant="secondary" size="icon" onClick={copyLink} aria-label="Copy reset link">{copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}</Button>
+        </div>
       </Modal>
       <ConfirmDialog open={!!change} onClose={() => setChange(null)} onConfirm={() => patch.mutate()} loading={patch.isPending} danger={change?.is_active === false || change?.role === 'admin'}
         title={change?.role ? `Change ${change.user.full_name}'s role to ${change.role}?` : `${change?.is_active ? 'Activate' : 'Deactivate'} ${change?.user.full_name}?`}
@@ -111,7 +134,7 @@ export function Logs() {
   const list = useQuery({ queryKey: ['logs', { type, dq, status, page }], queryFn: () => api<Page<Record<string, unknown>>>('/admin/logs', { query: { type, q: dq, status, page, page_size: 25 } }), refetchInterval: 15000 })
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="System logs" description="Audit trail of security-relevant actions and step-by-step AI agent logs (sensitive values redacted)." />
+      <PageHeader refreshable title="System logs" description="Audit trail of security-relevant actions and step-by-step AI agent logs (sensitive values redacted)." />
       <Card>
         <Toolbar>
           <div className="flex rounded-lg bg-slate-100 p-0.5 dark:bg-navy-800" role="tablist">

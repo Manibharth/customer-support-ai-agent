@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { Loader2, Paperclip, SendHorizonal, X } from 'lucide-react'
+import { Loader2, Paperclip, SendHorizonal, Square, X } from 'lucide-react'
 import { api, errorMessage } from '../../services/api'
 import { toast } from '../../stores/ui'
 import type { Attachment } from '../../types/api'
@@ -15,9 +15,12 @@ export function validateAttachment(file: File): string | null {
   return null
 }
 
-export function Composer({ onSend, disabled, placeholder = 'Ask about orders, billing, refunds or products…' }: {
+export function Composer({ onSend, disabled, onStop, stopping, placeholder = 'Ask about orders, billing, refunds or products…' }: {
   onSend: (text: string, attachments: Attachment[]) => void
   disabled?: boolean
+  /** When set (while the assistant is answering) the send button becomes a Stop button. */
+  onStop?: () => void
+  stopping?: boolean
   placeholder?: string
 }) {
   const [text, setText] = useState('')
@@ -93,10 +96,17 @@ export function Composer({ onSend, disabled, placeholder = 'Ask about orders, bi
           aria-label="Message"
           className="max-h-44 flex-1 resize-none bg-transparent px-2 py-2.5 text-[0.95rem] placeholder:text-slate-400 focus:outline-none"
         />
+        {onStop ? (
+          <button type="button" onClick={onStop} disabled={stopping}
+            className="rounded-xl bg-indigo-600 p-2.5 text-on-accent transition hover:bg-indigo-500 disabled:opacity-60" aria-label="Stop generating" title="Stop generating">
+            {stopping ? <Loader2 className="h-5 w-5 animate-spin" /> : <Square className="h-5 w-5 fill-current" />}
+          </button>
+        ) : (
         <button type="button" onClick={send} disabled={disabled || uploading || (!text.trim() && !atts.length)}
           className="rounded-xl bg-indigo-600 p-2.5 text-on-accent transition hover:bg-indigo-500 disabled:bg-slate-200 disabled:text-slate-400 dark:disabled:bg-navy-800" aria-label="Send message">
           <SendHorizonal className="h-5 w-5" />
         </button>
+        )}
       </div>
       <p className="px-2 pb-1 text-[11px] text-slate-400">Enter to send · Shift+Enter for a new line · Never share passwords or full card numbers.</p>
     </div>

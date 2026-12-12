@@ -53,7 +53,7 @@ export default function Overview() {
   const t = data?.totals
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader eyebrow="Overview" title="Support operations" description="All metrics are calculated live from the database."
+      <PageHeader refreshable eyebrow="Overview" title="Support operations" description="All metrics are calculated live from the database."
         actions={<><DateRange r={r} /><Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={() => exportCsv('daily_volume', r.start, r.end)}>Export CSV</Button></>} />
       {q.isError && <Card><ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /></Card>}
       {q.isLoading || !t || !data ? (

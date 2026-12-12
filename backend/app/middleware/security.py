@@ -52,7 +52,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             # Separate, larger bucket: page reloads and extra tabs refresh the session, and refresh tokens are
             # 384-bit random values (not guessable), so this must not share the login brute-force limit.
             return "refresh", s.rate_limit_refresh_per_minute
-        if path.startswith(("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/token")):
+        if path.startswith(("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/token",
+                             "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password")):
             return "auth", s.rate_limit_auth_per_minute
         if path.startswith("/api/v1/chat"):
             return "chat", s.rate_limit_chat_per_minute

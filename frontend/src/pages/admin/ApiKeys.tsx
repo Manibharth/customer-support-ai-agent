@@ -69,7 +69,7 @@ export default function ApiKeys() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="API keys" description="Long-lived keys for integrations. Send them in the X-API-Key header; each key acts as its owner account."
+      <PageHeader refreshable title="API keys" description="Long-lived keys for integrations. Send them in the X-API-Key header; each key acts as its owner account."
         actions={<Button icon={<Plus className="h-4 w-4" />} onClick={() => setCreating(true)}>Create API key</Button>} />
       <Card>
         <Toolbar>

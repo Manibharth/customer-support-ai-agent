@@ -142,7 +142,7 @@ function UserMenu() {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   useOutside(box, () => setOpen(false))
-  const profile = user?.role === 'customer' ? '/app/profile' : '/admin/settings'
+  const profile = user?.role === 'customer' ? '/app/profile' : '/admin/account'
   return (
     <div ref={box} className="relative">
       <button onClick={() => setOpen((o) => !o)} className="flex items-center gap-2 rounded-lg p-1 pr-2 hover:bg-slate-100 dark:hover:bg-navy-800" aria-haspopup="menu" aria-expanded={open} aria-label="Account menu">
@@ -157,7 +157,7 @@ function UserMenu() {
             <Badge tone="indigo" className="mt-2 capitalize">{user?.role === 'agent' ? 'Support agent' : user?.role}</Badge>
           </div>
           <Link role="menuitem" to={profile} onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-navy-800">
-            <UserIcon className="h-4 w-4" /> {user?.role === 'customer' ? 'Profile settings' : 'Settings'}
+            <UserIcon className="h-4 w-4" /> Profile & preferences
           </Link>
           <button role="menuitem" onClick={logout} className="flex w-full items-center gap-2 px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
             <LogOut className="h-4 w-4" /> Sign out

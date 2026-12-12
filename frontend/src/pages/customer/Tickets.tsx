@@ -23,7 +23,7 @@ export default function Tickets() {
   })
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="My tickets" description="Track support requests and reply to our team." actions={<ButtonLink to="/app/tickets/new" icon={<Plus className="h-4 w-4" />}>New ticket</ButtonLink>} />
+      <PageHeader refreshable title="My tickets" description="Track support requests and reply to our team." actions={<ButtonLink to="/app/tickets/new" icon={<Plus className="h-4 w-4" />}>New ticket</ButtonLink>} />
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1) }} placeholder="Search tickets" className="sm:w-72" />

@@ -8,7 +8,8 @@ import { useAuthStore } from '../../stores/auth'
 import { toast } from '../../stores/ui'
 import type { User } from '../../types/api'
 import { formatDate } from '../../utils/format'
-import { passwordProblems } from '../public/Auth'
+import { PasswordInput, passwordProblems } from '../public/Auth'
+import { NotificationPrefs } from '../../components/NotificationPrefs'
 
 export default function Profile() {
   const user = useAuthStore((s) => s.user)!
@@ -82,12 +83,13 @@ export default function Profile() {
           <Card>
             <CardHeader title={<span className="flex items-center gap-2"><KeyRound className="h-4 w-4" /> Security</span>} description="Changing your password signs you out everywhere." />
             <form onSubmit={changePw} className="grid gap-4 p-6 sm:grid-cols-3">
-              <Field label="Current password">{(id) => <Input id={id} type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required />}</Field>
-              <Field label="New password" error={pwIssue}>{(id) => <Input id={id} type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required />}</Field>
-              <Field label="Confirm new password">{(id) => <Input id={id} type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} required />}</Field>
+              <Field label="Current password">{(id) => <PasswordInput id={id} autoComplete="current-password" value={pw.current} onChange={(v) => setPw({ ...pw, current: v })} />}</Field>
+              <Field label="New password" error={pwIssue}>{(id) => <PasswordInput id={id} autoComplete="new-password" value={pw.next} onChange={(v) => setPw({ ...pw, next: v })} />}</Field>
+              <Field label="Confirm new password">{(id) => <PasswordInput id={id} autoComplete="new-password" value={pw.confirm} onChange={(v) => setPw({ ...pw, confirm: v })} />}</Field>
               <div className="sm:col-span-3 flex justify-end"><Button type="submit" loading={pwSaving} disabled={!pw.current || !pw.next}>Change password</Button></div>
             </form>
           </Card>
+          <NotificationPrefs />
         </div>
       </div>
     </div>

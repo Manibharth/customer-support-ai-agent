@@ -128,14 +128,14 @@ def test_data_persists_across_restart(customer):
 def test_branding_palette_setting(client, admin, agent):
     """The site-wide colour palette (from the colour-combos guide) is public and admin-controlled."""
     r = client.get("/api/v1/branding")
-    assert r.status_code == 200 and r.json()["brand_palette"] == "dark-tech-violet"
+    assert r.status_code == 200 and r.json()["brand_palette"] == "monochrome-noir"
     assert agent.patch("/admin/settings", json={"changes": {"app.brand_palette": "sage-sand"}}).status_code == 403
     bad = admin.patch("/admin/settings", json={"changes": {"app.brand_palette": "neon-rainbow"}})
     assert bad.status_code == 400
     ok = admin.patch("/admin/settings", json={"changes": {"app.brand_palette": "navy-champagne"}})
     assert ok.status_code == 200
     assert client.get("/api/v1/branding").json()["brand_palette"] == "navy-champagne"
-    admin.patch("/admin/settings", json={"changes": {"app.brand_palette": "dark-tech-violet"}})
+    admin.patch("/admin/settings", json={"changes": {"app.brand_palette": "monochrome-noir"}})
 
 
 def test_session_refresh_has_its_own_rate_limit(client):

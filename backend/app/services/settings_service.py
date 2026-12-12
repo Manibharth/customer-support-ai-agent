@@ -22,7 +22,7 @@ AGENT_NAMES = ["supervisor", "faq", "order", "billing", "refund", "technical", "
 DEFAULTS: dict[str, tuple[Any, str, str, dict]] = {
     "app.company_name": ("Lumora Electronics (Demo)", "general", "Company name shown to customers.", {}),
     "app.support_email": ("support@example.com", "general", "Public support e-mail address.", {}),
-    "app.brand_palette": ("dark-tech-violet", "general",
+    "app.brand_palette": ("monochrome-noir", "general",
                           "Website colour palette (from the Premium Website Colour Combos guide).",
                           {"choices": ['midnight-gold', 'ivory-espresso', 'monochrome-noir', 'navy-champagne', 'emerald-brass', 'sage-sand', 'blush-charcoal', 'dark-tech-violet', 'burgundy-cream', 'slate-terracotta']}),
     "app.demo_orders_on_signup": (True, "general", "Generate clearly labelled demo orders for new customers.", {}),

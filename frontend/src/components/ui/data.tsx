@@ -2,8 +2,9 @@ import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { cn } from '../../utils/format'
 import { Button, Card, Input } from './primitives'
+import { RefreshButton } from './menu'
 
-export function PageHeader({ title, description, actions, eyebrow }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
+export function PageHeader({ title, description, actions, eyebrow, refreshable }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode; refreshable?: boolean }) {
   return (
     <div className="mb-6 flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
       <div className="min-w-0">
@@ -11,7 +12,7 @@ export function PageHeader({ title, description, actions, eyebrow }: { title: Re
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">{title}</h1>
         {description && <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {(actions || refreshable) && <div className="flex flex-wrap items-center gap-2">{actions}{refreshable && <RefreshButton />}</div>}
     </div>
   )
 }

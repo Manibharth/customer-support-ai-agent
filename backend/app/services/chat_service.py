@@ -31,7 +31,38 @@ log = logging.getLogger("app.chat")
 FALLBACK_ERROR = ("Sorry — something went wrong while I was working on that. Your message is saved. You can try again, "
                   "or ask for a human agent.")
 
+STOPPED_TEXT = "_Response stopped. Ask again whenever you're ready._"
 _chat_sems: dict[int, asyncio.Semaphore] = {}
+# conversation_id -> running AI task, so "Stop generation" can cancel it server-side.
+_running: dict[int, asyncio.Task] = {}
+
+
+def cancel_generation(conversation_id: int) -> bool:
+    task = _running.get(conversation_id)
+    if task is not None and not task.done():
+        task.cancel()
+        return True
+    return False
+
+
+async def _run_cancellable(prep: dict, emit) -> tuple[dict, int]:
+    """Run the agent graph as a registered task; a user stop returns a 'stopped' reply instead of raising."""
+    cid = prep["conversation_id"]
+    run_task = asyncio.create_task(_run(prep, emit))
+    _running[cid] = run_task
+    try:
+        return await run_task
+    except asyncio.CancelledError:
+        current = asyncio.current_task()
+        if current is not None and current.cancelling():
+            raise  # the request itself is being cancelled, not a user stop
+        await emit({"type": "replace", "text": STOPPED_TEXT})
+        # Partial model output is discarded on purpose: it has not passed the validation agent.
+        return {"response": STOPPED_TEXT, "agent": "system", "stopped": True, "actions": [],
+                "validation": {"passed": True, "action": "none", "violations": []}}, 0
+    finally:
+        if _running.get(cid) is run_task:
+            _running.pop(cid, None)
 
 
 def _chat_semaphore() -> asyncio.Semaphore:
@@ -122,7 +153,7 @@ def _persist(prep: dict, final: dict, latency_ms: int) -> dict:
         meta = {"validation": final.get("validation"), "llm_used": final.get("llm_used", False),
                 "degraded": final.get("degraded", False), "intent_confidence": final.get("intent_confidence"),
                 "intent_source": final.get("intent_source"), "trace": final.get("trace", [])[-14:],
-                "request_id": final.get("request_id")}
+                "request_id": final.get("request_id"), "stopped": final.get("stopped", False)}
         if final.get("ticket"):
             meta["ticket_number"] = final["ticket"].get("ticket_number")
         msg = Message(conversation_id=conv.id, role="assistant", content=final.get("response") or FALLBACK_ERROR,
@@ -183,7 +214,7 @@ async def respond(user_id: int, req: ChatRequest) -> dict:
             return None
 
         try:
-            final, latency = await _run(prep, _noop)
+            final, latency = await _run_cancellable(prep, _noop)
         except Exception:  # noqa: BLE001
             log.exception("chat run failed")
             final, latency = {"response": FALLBACK_ERROR, "agent": "system", "actions": [
@@ -213,7 +244,7 @@ async def stream(user_id: int, req: ChatRequest) -> AsyncIterator[str]:
         try:
             sem = await _acquire()
             try:
-                final, latency = await _run(prep, emit)
+                final, latency = await _run_cancellable(prep, emit)
             except Exception as exc:  # noqa: BLE001
                 log.exception("chat stream run failed")
                 await queue.put({"type": "replace", "text": FALLBACK_ERROR})

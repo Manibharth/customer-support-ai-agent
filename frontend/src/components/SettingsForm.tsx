@@ -4,6 +4,7 @@ import { useSettings } from '../hooks/useSettings'
 import { useAuthStore } from '../stores/auth'
 import type { SettingItem } from '../types/api'
 import { Button, Input, Select, Skeleton, Textarea } from './ui/primitives'
+import { ConfirmDialog } from './ui/overlay'
 
 function label(key: string) {
   return key.split('.').slice(1).join(' ').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
@@ -14,6 +15,7 @@ export function SettingsForm({ keys, extra }: { keys: string[]; extra?: Record<s
   const { byKey, isLoading, save } = useSettings()
   const admin = useAuthStore((s) => s.user?.role === 'admin')
   const [draft, setDraft] = useState<Record<string, unknown>>({})
+  const [confirmReset, setConfirmReset] = useState(false)
   useEffect(() => { setDraft({}) }, [byKey['ai.model']?.value])
   if (isLoading) return <div className="space-y-3">{keys.map((k) => <Skeleton key={k} className="h-14" />)}</div>
   const items = keys.map((k) => byKey[k]).filter(Boolean) as SettingItem[]
@@ -68,11 +70,17 @@ export function SettingsForm({ keys, extra }: { keys: string[]; extra?: Record<s
         )
       })}
       {admin ? (
-        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4 dark:border-navy-800">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4 dark:border-navy-800">
+          <Button variant="ghost" className="mr-auto" disabled={!items.some((s) => JSON.stringify(s.value) !== JSON.stringify(s.default))} onClick={() => setConfirmReset(true)}
+            icon={<RotateCcw className="h-4 w-4" />}>Reset to defaults</Button>
           <Button variant="secondary" disabled={!changed.length} onClick={() => setDraft({})}>Discard</Button>
           <Button type="submit" loading={save.isPending} disabled={!changed.length}>Save {changed.length ? `(${changed.length})` : ''}</Button>
         </div>
       ) : <p className="text-xs text-slate-500">Only administrators can change these settings.</p>}
+      <ConfirmDialog open={confirmReset} onClose={() => setConfirmReset(false)} loading={save.isPending} confirmLabel="Reset to defaults"
+        title="Reset these settings to their defaults?" description={`Restores: ${items.filter((s) => JSON.stringify(s.value) !== JSON.stringify(s.default)).map((s) => label(s.key)).join(', ') || 'nothing (already default)'}.`}
+        onConfirm={() => save.mutate(Object.fromEntries(items.filter((s) => JSON.stringify(s.value) !== JSON.stringify(s.default)).map((s) => [s.key, s.default])),
+          { onSuccess: () => { setDraft({}); setConfirmReset(false) } })} />
     </form>
   )
 }
